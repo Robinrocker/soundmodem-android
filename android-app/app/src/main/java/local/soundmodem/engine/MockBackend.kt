@@ -12,7 +12,7 @@ import org.json.JSONObject
 
 /**
  * Demo Mode：纯 Kotlin 实现同一帧协议，缺少 .so 时发射/监听/环回仍可用。
- * CONTRACT 未写明 CRC 覆盖范围，这里按「仅载荷」计算。
+ * 与 Rust 一致，CRC 覆盖长度字节和 UTF-8 载荷，不含同步字节。
  */
 object Frames {
     /** 按字符边界截断到最多 128 字节。 */
@@ -39,9 +39,10 @@ object Frames {
     }
 
     fun build(payload: ByteArray): ByteArray {
-        val crc = crc16(payload)
-        return byteArrayOf(0xAA.toByte(), 0xAA.toByte(), 0x7E, 0xA5.toByte(), payload.size.toByte()) +
-            payload + byteArrayOf((crc shr 8).toByte(), crc.toByte())
+        val body = byteArrayOf(payload.size.toByte()) + payload
+        val crc = crc16(body)
+        return byteArrayOf(0xAA.toByte(), 0xAA.toByte(), 0x7E, 0xA5.toByte()) +
+            body + byteArrayOf((crc shr 8).toByte(), crc.toByte())
     }
 
     fun hex(data: ByteArray): String = data.joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
@@ -215,7 +216,7 @@ class KotlinDemodulator {
 
         val payload = data.copyOfRange(1, 1 + length)
         val crc = ((data[length + 1].toInt() and 0xFF) shl 8) or (data[length + 2].toInt() and 0xFF)
-        if (crc == Frames.crc16(payload)) {
+        if (crc == Frames.crc16(data.copyOf(length + 1))) {
             lanes.forEach { it.reset() }
             return String(payload, Charsets.UTF_8)
         }
@@ -268,12 +269,13 @@ class MockBackend : ModemBackend {
 
     override fun inspectFrame(text: String, bandMode: Int): String {
         val payload = Frames.payload(text)
-        val total = payload.size + 7
+        val frame = if (payload.isEmpty()) byteArrayOf() else Frames.build(payload)
+        val total = frame.size
         return JSONObject()
             .put("payloadBytes", payload.size)
             .put("totalFrameBytes", total)
             .put("durationSec", total * 8.0 / Band.of(bandMode).baud)
-            .put("crc16Hex", "%04X".format(Frames.crc16(payload)))
+            .put("crc16Hex", Frames.hex(frame.takeLast(2).toByteArray()).replace(" ", ""))
             .put("preambleHex", PREAMBLE_HEX)
             .put("payloadHex", Frames.hex(payload))
             .put("truncated", text.toByteArray(Charsets.UTF_8).size > MAX_PAYLOAD)

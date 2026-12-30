@@ -37,7 +37,11 @@ class CoreLogicTest {
     @Test
     fun framePartsMatchContract() {
         assertEquals(0x29B1, Frames.crc16("123456789".toByteArray()))
-        val frame = Json.frame(MockBackend().inspectFrame("Hello Rust!", 0))!!
+        val inspection = MockBackend().inspectFrame("Hello Rust!", 0)
+        assertEquals("F634", org.json.JSONObject(inspection).getString("crc16Hex"))
+        // 04 E4 B8 AD 41 includes the UTF-8 byte length, excluding the sync prefix.
+        assertEquals("AA AA 7E A5 04 E4 B8 AD 41 B2 88", Frames.hex(Frames.build(Frames.payload("中A"))))
+        val frame = Json.frame(inspection)!!
         assertEquals(11, frame.payloadBytes)
         assertEquals(18, frame.totalFrameBytes)
         assertEquals(5.76, frame.durationSec, 1e-9)
