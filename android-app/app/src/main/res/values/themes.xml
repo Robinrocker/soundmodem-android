@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="phosphor_black">#050B08</color>
+    <style name="Theme.SoundModem" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/phosphor_black</item>
+    </style>
+</resources>
